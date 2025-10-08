@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <regex.h>
 #include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
@@ -62,7 +63,8 @@ char*           htmlSourceCodeGetter(char *url)
     res = curl_easy_perform(curl);
 
     if(res == CURLE_OK) {
-        printf("code source : \n%s", html.data);
+        // printf("code source : \n%s", html.data);
+        printf("code source ok\n");
     } else {
         fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
     }
@@ -74,21 +76,59 @@ char*           htmlSourceCodeGetter(char *url)
     return html.data;
 }
 
+void            pictDownloader(char *url)
+{
+    char        errorMsg[256];
+    char        *htmlSourceCode;
+    const char  *pictRegex;
+    regex_t     preg;
+    int         err;
+
+    pictRegex = "(https?://[^\"\' \t\n\r>]+\\.(jpg|jpeg|png|gif|bmp)|data:image/[^\"\' \t\n\r>]+)";
+    htmlSourceCode = htmlSourceCodeGetter(url);
+    if (htmlSourceCode == NULL) {
+        return;
+    }
+    err = regcomp(&preg, pictRegex, REG_EXTENDED);
+    if (err)
+    {
+        regerror(err, &preg, errorMsg, sizeof(errorMsg));
+        fprintf(stderr, "Erreur regcomp() (%d) : %s\n", err, errorMsg);
+        return; 
+    }
+    int start;
+    int end;
+    int len;
+    regmatch_t  pmatch[preg.re_nsub];
+
+    while ((regexec(&preg, htmlSourceCode, preg.re_nsub, pmatch, 0) == 0))
+    {
+        start = pmatch[1].rm_so;
+        end   = pmatch[1].rm_eo;
+        len   = end - start;
+     
+        char *match = malloc((sizeof(char)) * (len + 1));
+        if (!match)
+            break;
+        
+        strncpy(match, htmlSourceCode + start, len);
+        match[len] = '\0';
+        printf("%s\n", match);
+        free(match);
+        htmlSourceCode += end;
+    }
+    regfree(&preg);
+}
+
 int             main(int argc, char **argv)
 {
     char        *url;
-    char        *htmlSourceCode;
 
     //check arguments
     //...
 
     url = argv[1];
-
-    htmlSourceCode = htmlSourceCodeGetter(url);
-    
-    if (htmlSourceCode == NULL) {
-        return 1;
-    }
-
+ 
+    pictDownloader(url);
     return 0;
 }
