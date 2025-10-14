@@ -60,6 +60,7 @@ char*           htmlSourceCodeGetter(char *url)
 
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&html);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     res = curl_easy_perform(curl);
 
     if(res == CURLE_OK) {
@@ -76,7 +77,7 @@ char*           htmlSourceCodeGetter(char *url)
     return html.data;
 }
 
-void            pictDownloader(char *url)
+void            linkFinder(char *url)
 {
     char        errorMsg[256];
     char        *htmlSourceCode;
@@ -97,11 +98,11 @@ void            pictDownloader(char *url)
         return; 
     }
     int start;
-    int end;
+    int end = 0;
     int len;
     regmatch_t  pmatch[preg.re_nsub];
 
-    while ((regexec(&preg, htmlSourceCode, preg.re_nsub, pmatch, 0) == 0))
+    while ((regexec(&preg, htmlSourceCode += end, preg.re_nsub, pmatch, 0) == 0))
     {
         start = pmatch[1].rm_so;
         end   = pmatch[1].rm_eo;
@@ -115,7 +116,90 @@ void            pictDownloader(char *url)
         match[len] = '\0';
         printf("%s\n", match);
         free(match);
-        htmlSourceCode += end;
+    }
+    regfree(&preg);
+}
+
+char            *getName(char *url, int len)
+{
+    while (len > 0)
+    {
+        if (url[len] == '/')
+            return (url + len + 1);
+        len--;
+    }
+    return (url);
+}
+
+size_t          writePict(void *ptr, size_t size, size_t nmemb, FILE *fd) {
+    return fwrite(ptr, size, nmemb, fd); }
+
+void            urlPictDL(char *src, int len, char *path)
+{
+    CURL        *curl;
+    CURLcode    res;
+    FILE        *fd;
+    char        *name;
+    char        *url = malloc((sizeof(char)) * (len + 1));
+    char        *fullPath = malloc((sizeof(char)) * (len + strlen(path) + 1));
+    
+    if (!url || !fullPath)
+        return;
+    strncpy(url, src, len);
+    url[len]='\0';
+    name = getName(url, len);
+    curl = curl_easy_init();
+    if (!curl)
+        return;
+    sprintf(fullPath, "%s%s", path, name);
+    fd = fopen(fullPath, "wb");
+    if (!fd)
+        return;
+
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0");
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writePict);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, fd);
+    res = curl_easy_perform(curl);
+
+    curl_easy_cleanup(curl);
+    curl_global_cleanup();
+    fclose(fd);
+    free(url);
+    free(fullPath);
+}
+
+void            pictDownloader(char *url, char *path)
+{
+    char        errorMsg[256];
+    char        *htmlSourceCode;
+    const char  *pictRegex;
+    regex_t     preg;
+    int         err;
+
+    pictRegex = "(https?://[^\"\' \t\n\r>]+\\.(jpg|jpeg|png|gif|bmp)|data:image/[^\"\' \t\n\r>]+)";
+    htmlSourceCode = htmlSourceCodeGetter(url);
+    if (htmlSourceCode == NULL) {
+        return;
+    }
+    err = regcomp(&preg, pictRegex, REG_EXTENDED);
+    if (err)
+    {
+        regerror(err, &preg, errorMsg, sizeof(errorMsg));
+        fprintf(stderr, "Erreur regcomp() (%d) : %s\n", err, errorMsg);
+        return; 
+    }
+    int start;
+    int end = 0;
+    int len;
+    regmatch_t  pmatch[preg.re_nsub];
+
+    while ((regexec(&preg, htmlSourceCode += end, preg.re_nsub, pmatch, 0) == 0))
+    {
+        start = pmatch[1].rm_so;
+        end   = pmatch[1].rm_eo;
+        len   = end - start;
+        urlPictDL(htmlSourceCode + start, len, path);
     }
     regfree(&preg);
 }
@@ -123,12 +207,13 @@ void            pictDownloader(char *url)
 int             main(int argc, char **argv)
 {
     char        *url;
-
+    char        *path = "/Users/administrateur/42/PiscineCyber/Arachnida/blop/";
     //check arguments
     //...
 
     url = argv[1];
  
-    pictDownloader(url);
+    pictDownloader(url, path);
+    //linkFinder(url);
     return 0;
 }
