@@ -65,7 +65,7 @@ char*           htmlSourceCodeGetter(char *url)
 
     if(res == CURLE_OK) {
         // printf("code source : \n%s", html.data);
-        printf("code source ok\n");
+        //printf("code source ok\n");
     } else {
         fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
     }
@@ -75,49 +75,6 @@ char*           htmlSourceCodeGetter(char *url)
     curl_global_cleanup();
 
     return html.data;
-}
-
-void            linkFinder(char *url)
-{
-    char        errorMsg[256];
-    char        *htmlSourceCode;
-    const char  *pictRegex;
-    regex_t     preg;
-    int         err;
-
-    pictRegex = "(https?://[^\"\' \t\n\r>]+\\.(jpg|jpeg|png|gif|bmp)|data:image/[^\"\' \t\n\r>]+)";
-    htmlSourceCode = htmlSourceCodeGetter(url);
-    if (htmlSourceCode == NULL) {
-        return;
-    }
-    err = regcomp(&preg, pictRegex, REG_EXTENDED);
-    if (err)
-    {
-        regerror(err, &preg, errorMsg, sizeof(errorMsg));
-        fprintf(stderr, "Erreur regcomp() (%d) : %s\n", err, errorMsg);
-        return; 
-    }
-    int start;
-    int end = 0;
-    int len;
-    regmatch_t  pmatch[preg.re_nsub];
-
-    while ((regexec(&preg, htmlSourceCode += end, preg.re_nsub, pmatch, 0) == 0))
-    {
-        start = pmatch[1].rm_so;
-        end   = pmatch[1].rm_eo;
-        len   = end - start;
-     
-        char *match = malloc((sizeof(char)) * (len + 1));
-        if (!match)
-            break;
-        
-        strncpy(match, htmlSourceCode + start, len);
-        match[len] = '\0';
-        printf("%s\n", match);
-        free(match);
-    }
-    regfree(&preg);
 }
 
 char            *getName(char *url, int len)
@@ -204,6 +161,56 @@ void            pictDownloader(char *url, char *path)
     regfree(&preg);
 }
 
+void            linkFinder(char *url, char *path)
+{
+    char        errorMsg[256];
+    char        *htmlSourceCode;
+    const char  *linkRegex;
+    regex_t     preg;
+    int         err;
+    linkRegex = "(https?://[^\"]+)";
+    htmlSourceCode = htmlSourceCodeGetter(url);
+    if (htmlSourceCode == NULL) {
+        return;
+    }
+    err = regcomp(&preg, linkRegex, REG_EXTENDED);
+    if (err)
+    {
+        regerror(err, &preg, errorMsg, sizeof(errorMsg));
+        fprintf(stderr, "Erreur regcomp() (%d) : %s\n", err, errorMsg);
+        return; 
+    }
+    int start;
+    int end = 0;
+    int len;
+    regmatch_t  pmatch[preg.re_nsub];
+
+    while ((regexec(&preg, htmlSourceCode += end, preg.re_nsub, pmatch, 0) == 0))
+    {
+        start = pmatch[0].rm_so;
+        end   = pmatch[0].rm_eo;
+        len   = end - start;
+     
+        char *match = malloc((sizeof(char)) * (len + 1));
+        if (!match)
+            break;
+        
+        strncpy(match, htmlSourceCode + start, len);
+        match[len] = '\0';
+        if (strstr(match, ".jpg") == NULL && 
+            strstr(match, ".jpeg") == NULL && 
+            strstr(match, ".png") == NULL && 
+            strstr(match, ".gif") == NULL && 
+            strstr(match, ".bmp") == NULL && 
+            strstr(match, ".webp") == NULL && 
+            strstr(match, ".svg") == NULL) {
+                pictDownloader(match, path);
+        }
+        free(match);
+    }
+    regfree(&preg);
+}
+
 int             main(int argc, char **argv)
 {
     char        *url;
@@ -213,7 +220,7 @@ int             main(int argc, char **argv)
 
     url = argv[1];
  
-    pictDownloader(url, path);
-    //linkFinder(url);
+    //pictDownloader(url, path);
+    linkFinder(url, path);
     return 0;
 }
