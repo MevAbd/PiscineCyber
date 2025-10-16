@@ -46,6 +46,8 @@ char*           htmlSourceCodeGetter(char *url)
     html.data = malloc(1);
     html.size = 0;
 
+    if (strlen(url) == 0)
+        return NULL;
     // Initialisation de libcurl
     curl_global_init(CURL_GLOBAL_DEFAULT);
     curl = curl_easy_init();
@@ -63,13 +65,9 @@ char*           htmlSourceCodeGetter(char *url)
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     res = curl_easy_perform(curl);
 
-    if(res == CURLE_OK) {
-        // printf("code source : \n%s", html.data);
-        //printf("code source ok\n");
-    } else {
-        fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
-    }
-
+    if (res != CURLE_OK)
+        fprintf(stderr, "curl_easy_performource) failed: %s\nURL == %s\n", curl_easy_strerror(res), url);
+    printf("_________________________________\n\n");
     // Nettoyage
     curl_easy_cleanup(curl);
     curl_global_cleanup();
@@ -106,7 +104,7 @@ void            urlPictDL(char *src, int len, char *path)
     url[len]='\0';
     name = getName(url, len);
     curl = curl_easy_init();
-    if (!curl)
+    if (!curl || strlen(src) == 0)
         return;
     sprintf(fullPath, "%s%s", path, name);
     fd = fopen(fullPath, "wb");
@@ -118,6 +116,8 @@ void            urlPictDL(char *src, int len, char *path)
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writePict);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, fd);
     res = curl_easy_perform(curl);
+    if (res != CURLE_OK)
+        fprintf(stderr, "curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
 
     curl_easy_cleanup(curl);
     curl_global_cleanup();
@@ -161,14 +161,15 @@ void            pictDownloader(char *url, char *path)
     regfree(&preg);
 }
 
-void            linkFinder(char *url, char *path)
+void            linkFinder(char *url, char *path, int lvl)
 {
     char        errorMsg[256];
     char        *htmlSourceCode;
     const char  *linkRegex;
     regex_t     preg;
     int         err;
-    linkRegex = "(https?://[^\"]+)";
+    linkRegex = "\"(https?://[^\"]+)\"";
+    printf("LE LVL EST DE %d\n", lvl);
     htmlSourceCode = htmlSourceCodeGetter(url);
     if (htmlSourceCode == NULL) {
         return;
@@ -183,12 +184,12 @@ void            linkFinder(char *url, char *path)
     int start;
     int end = 0;
     int len;
-    regmatch_t  pmatch[preg.re_nsub];
+    regmatch_t  pmatch[2];
 
-    while ((regexec(&preg, htmlSourceCode += end, preg.re_nsub, pmatch, 0) == 0))
+    while ((regexec(&preg, htmlSourceCode += end, 2, pmatch, 0) == 0))
     {
-        start = pmatch[0].rm_so;
-        end   = pmatch[0].rm_eo;
+        start = pmatch[1].rm_so;
+        end   = pmatch[1].rm_eo;
         len   = end - start;
      
         char *match = malloc((sizeof(char)) * (len + 1));
@@ -203,7 +204,10 @@ void            linkFinder(char *url, char *path)
             strstr(match, ".gif") == NULL && 
             strstr(match, ".bmp") == NULL && 
             strstr(match, ".webp") == NULL && 
-            strstr(match, ".svg") == NULL) {
+            strstr(match, ".svg") == NULL &&
+            lvl >= 0 && strlen(match) > 0) {
+                printf("URL PARENT : %s\n", url);
+                linkFinder(match, path, lvl - 1);
                 pictDownloader(match, path);
         }
         free(match);
@@ -213,14 +217,16 @@ void            linkFinder(char *url, char *path)
 
 int             main(int argc, char **argv)
 {
+    int         lvl;
     char        *url;
     char        *path = "/Users/administrateur/42/PiscineCyber/Arachnida/blop/";
     //check arguments
     //...
 
+    lvl = 2;
     url = argv[1];
  
     //pictDownloader(url, path);
-    linkFinder(url, path);
+    linkFinder(url, path, lvl);
     return 0;
 }
